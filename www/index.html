@@ -208,13 +208,14 @@ function load(){
 /* ===== الحفظ التلقائي في ملف (جوه الـ APK بس) ===== */
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const FS = NATIVE ? (window.Capacitor.Plugins||{}).Filesystem : null;
+const SHARE = NATIVE ? (window.Capacitor.Plugins||{}).Share : null;
 const FILE_PATH = 'HomeBudget/budget-data.json';
-let fileDir = 'DOCUMENTS', autoState = {ok:null, at:0, err:''}, saveTimer = null;
-const filePathLabel = () => fileDir==='DOCUMENTS' ? 'Documents/'+FILE_PATH : 'Android/data/com.beshoy.homebudget/files/'+FILE_PATH;
+let fileDir = 'DATA', autoState = {ok:null, at:0, err:''}, saveTimer = null;
+const filePathLabel = () => 'مساحة الأبلكيشن الداخلية ('+FILE_PATH+')';
 const fileJSON = () => JSON.stringify({app:'home-budget', version:2, savedAt:new Date().toISOString(), data:db}, null, 1);
 async function writeNativeFile(){
   if(!FS) return false;
-  const dirs = fileDir==='DOCUMENTS' ? ['DOCUMENTS','EXTERNAL'] : ['EXTERNAL'];
+  const dirs = ['DATA'];
   for(const dir of dirs){
     try{
       db.meta = db.meta || {}; db.meta.lastFileSave = Date.now();
@@ -228,10 +229,9 @@ async function writeNativeFile(){
 }
 async function nativeInit(){
   if(!FS) return;
-  try{ await FS.requestPermissions(); }catch(e){}
   let fresh = true; try{ fresh = !localStorage.getItem(KEY); }catch(e){}
   if(fresh){ // أول تشغيل أو البيانات اتمسحت: نحاول نرجّع من الملف
-    for(const dir of ['DOCUMENTS','EXTERNAL']){
+    for(const dir of ['DATA']){
       try{
         const r = await FS.readFile({path:FILE_PATH, directory:dir, encoding:'utf8'});
         let d = JSON.parse(r.data); if(d && d.data) d = d.data;
@@ -618,8 +618,15 @@ function updateLastSaveTxt(){
 }
 document.getElementById('saveFileBtn').onclick=async()=>{
   if(NATIVE){
-    const ok = await writeNativeFile();
-    return ok ? info('اتحفظ ✔','مكان الملف: <b dir="ltr">'+esc(filePathLabel())+'</b>') : info('الحفظ فشل', esc(autoState.err));
+    await writeNativeFile();
+    try{
+      const r = await FS.writeFile({path:'budget-data.json', data:fileJSON(), directory:'CACHE', encoding:'utf8'});
+      await SHARE.share({title:'budget-data.json', files:[r.uri], dialogTitle:'ابعت ملف البيانات'});
+    }catch(e){
+      const m = String((e&&e.message)||e);
+      if(!/cancel/i.test(m)) info('المشاركة ما اشتغلتش', esc(m)+'<br>استخدم "نسخة كنص" اللي تحت كبديل.');
+    }
+    return;
   }
   db.meta = db.meta || {}; db.meta.lastFileSave = Date.now();
   const data = JSON.stringify({app:'home-budget', version:2, savedAt:new Date().toISOString(), data:db}, null, 1);
@@ -674,6 +681,11 @@ document.getElementById('delMonthBtn').onclick=()=>{
   });
 };
 
+if(NATIVE){
+  document.getElementById('saveFileBtn').textContent='مشاركة ملف البيانات';
+  const n=document.querySelector('#tab-more .card:nth-of-type(2) .note');
+  if(n) n.innerHTML='بياناتك بتتحفظ تلقائياً جوه مساحة الأبلكيشن. علشان يبقى عندك نسخة برا الموبايل، دوس <b>مشاركة ملف البيانات</b> وابعته لنفسك على واتساب أو Drive. ولو غيّرت الموبايل افتحه من <b>فتح ملف بيانات</b>.';
+}
 render();
 nativeInit();
 </script>
